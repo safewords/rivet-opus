@@ -11,7 +11,7 @@ use decoder::{
     ChannelState, CondCoding, StereoState, decode_indices, decode_pulses, decode_stereo_weights,
     excitation_q23, fs_khz,
 };
-use tables::*;
+use tables::{LBRR_FLAGS_2_ICDF, LBRR_FLAGS_3_ICDF, MID_ONLY_ICDF};
 
 /// The signal type of a SILK frame (Table 10).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

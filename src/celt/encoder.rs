@@ -11,7 +11,9 @@ use super::Synth;
 use super::bands::{self, FrameBands, SPREAD_AGGRESSIVE, SPREAD_LIGHT, SPREAD_NONE, SPREAD_NORMAL};
 use super::energy::{self, BandEnergies};
 use super::rate::{self, EncoderChoices};
-use super::tables::*;
+use super::tables::{
+    BITRES, E_MEANS, EBANDS, NB_EBANDS, OVERLAP, PREEMPH_COEF, SPREAD_ICDF, TRIM_ICDF,
+};
 use crate::range::RangeEncoder;
 
 /// A CELT encoder for one Opus stream.
@@ -69,7 +71,7 @@ impl CeltEncoder {
     /// `enc`, whose whole frame size bounds the bits used. Returns whether
     /// the frame was coded as silence.
     ///
-    /// The symbol order and every gate follow the decoder (CELT_SPEC §1.2,
+    /// The symbol order and every gate follow the decoder (`CELT_SPEC` §1.2,
     /// §12); the procedures shared with the decoder (energy, allocation,
     /// TF, band shapes) code everything the decoder parses.
     pub fn encode(
@@ -233,10 +235,8 @@ impl CeltEncoder {
                 0
             } else if d > t2 {
                 2
-            } else if d > t1 {
-                1
             } else {
-                0
+                i32::from(d > t1)
             };
         }
         let (offsets, boosted_total) =
@@ -350,15 +350,15 @@ impl CeltEncoder {
         if c == 1 {
             self.old_band_e[1] = self.old_band_e[0];
         }
-        if !transient {
-            self.old_log_e2 = self.old_log_e;
-            self.old_log_e = self.old_band_e;
-        } else {
+        if transient {
             for ch in 0..2 {
                 for i in 0..NB_EBANDS {
                     self.old_log_e[ch][i] = self.old_log_e[ch][i].min(self.old_band_e[ch][i]);
                 }
             }
+        } else {
+            self.old_log_e2 = self.old_log_e;
+            self.old_log_e = self.old_band_e;
         }
         for ch in 0..2 {
             for i in (0..start).chain(end..NB_EBANDS) {

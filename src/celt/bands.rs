@@ -1,4 +1,4 @@
-//! Band shapes (CELT_SPEC §8; RFC 6716 §4.3.4, §5.3.8): the per-band
+//! Band shapes (`CELT_SPEC` §8; RFC 6716 §4.3.4, §5.3.8): the per-band
 //! loop with its running balance, the recursive splitting with the theta
 //! parameter, stereo (mid/side, intensity, dual), the time-frequency
 //! changes, PVQ coding with spreading, and folding / noise filling.
@@ -7,7 +7,7 @@
 //! and theta resolution is computed identically. The decoder reconstructs
 //! the normalised spectrum (and the folding data later bands read); the
 //! encoder transforms its input into the domain each step codes in and
-//! never resynthesises, which the bitstream does not require (CELT_SPEC
+//! never resynthesises, which the bitstream does not require (`CELT_SPEC`
 //! §8.1, §12).
 
 use super::cwrs;
@@ -20,21 +20,21 @@ use super::tables::{
 };
 use crate::range::Coder;
 
-/// Spreading choices (CELT_SPEC §1.2 step 7).
+/// Spreading choices (`CELT_SPEC` §1.2 step 7).
 pub(crate) const SPREAD_NONE: u32 = 0;
 pub(crate) const SPREAD_LIGHT: u32 = 1;
 pub(crate) const SPREAD_NORMAL: u32 = 2;
 pub(crate) const SPREAD_AGGRESSIVE: u32 = 3;
 
-/// The folding / anti-collapse generator (CELT_SPEC §8.2.7).
+/// The folding / anti-collapse generator (`CELT_SPEC` §8.2.7).
 pub(crate) fn lcg(seed: u32) -> u32 {
     seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)
 }
 
-/// The time-frequency resolution changes (CELT_SPEC §4; RFC 6716 §4.3.1,
+/// The time-frequency resolution changes (`CELT_SPEC` §4; RFC 6716 §4.3.1,
 /// §4.3.4.5): one flag per band, coded as changes, and `tf_select`.
 /// `flags` and `select` are the encoder's choices; a flag that cannot be
-/// coded takes the running value. Returns the per-band tf_change.
+/// coded takes the running value. Returns the per-band `tf_change`.
 pub(crate) fn code_tf<C: Coder>(
     ec: &mut C,
     start: usize,
@@ -75,7 +75,7 @@ pub(crate) fn code_tf<C: Coder>(
     res
 }
 
-/// The frame-level inputs of the band loop (CELT_SPEC §8.1).
+/// The frame-level inputs of the band loop (`CELT_SPEC` §8.1).
 pub(crate) struct FrameBands<'a> {
     pub start: usize,
     pub end: usize,
@@ -95,10 +95,10 @@ pub(crate) struct FrameBands<'a> {
     pub disable_inv: bool,
 }
 
-/// Collapse masks per band and channel (CELT_SPEC §8.1 step 10).
+/// Collapse masks per band and channel (`CELT_SPEC` §8.1 step 10).
 pub(crate) type CollapseMasks = [[u8; 2]; NB_EBANDS];
 
-/// The band loop of CELT_SPEC §8.1. `x` (and `y` for stereo) hold the
+/// The band loop of `CELT_SPEC` §8.1. `x` (and `y` for stereo) hold the
 /// whole frame's spectrum: on the encoder the normalised input, on the
 /// decoder the normalised output. `amps` are the encoder's band
 /// amplitudes per channel (its intensity downmix weights); the decoder
@@ -196,7 +196,12 @@ pub(crate) fn quant_all_bands<C: Coder>(
             dual = false;
             if !C::ENCODE {
                 for k in base..o {
-                    norm[k] = 0.5 * (norm[k] + norm2[k]);
+                    #[allow(
+                        clippy::manual_midpoint,
+                        reason = "one step of an inner loop, and the sum cannot overflow"
+                    )]
+                    let mid = 0.5 * (norm[k] + norm2[k]);
+                    norm[k] = mid;
                 }
             }
         }
@@ -283,14 +288,14 @@ pub(crate) fn quant_all_bands<C: Coder>(
     collapse
 }
 
-/// The state shared by the nested calls coding one band (CELT_SPEC §8.2).
+/// The state shared by the nested calls coding one band (`CELT_SPEC` §8.2).
 struct Ctx<'a, C: Coder> {
     ec: &'a mut C,
     band: usize,
     spread: u32,
     intensity: usize,
     tf_change: i32,
-    /// The single counter of CELT_SPEC §8.1, decremented as bits are used.
+    /// The single counter of `CELT_SPEC` §8.1, decremented as bits are used.
     remaining_bits: i32,
     seed: u32,
     disable_inv: bool,
@@ -298,7 +303,7 @@ struct Ctx<'a, C: Coder> {
     amps: [f32; 2],
 }
 
-/// The outcome of the theta step (CELT_SPEC §8.2.4).
+/// The outcome of the theta step (`CELT_SPEC` §8.2.4).
 struct Theta {
     itheta: i32,
     qalloc: i32,
@@ -310,7 +315,7 @@ struct Theta {
 }
 
 impl<C: Coder> Ctx<'_, C> {
-    /// A mono band at level 0 (CELT_SPEC §8.2.1, §8.2.2, §8.2.8): the TF
+    /// A mono band at level 0 (`CELT_SPEC` §8.2.1, §8.2.2, §8.2.8): the TF
     /// changes around the recursive coding, and the folding output.
     fn mono_band(
         &mut self,
@@ -400,7 +405,7 @@ impl<C: Coder> Ctx<'_, C> {
         cm & ((1 << bb) - 1)
     }
 
-    /// One-coefficient bands: just the signs (CELT_SPEC §8.2.1).
+    /// One-coefficient bands: just the signs (`CELT_SPEC` §8.2.1).
     fn single(
         &mut self,
         x: &mut [f32],
@@ -424,7 +429,7 @@ impl<C: Coder> Ctx<'_, C> {
     }
 
     /// A mono partition at any level: split in halves while the budget
-    /// exceeds the largest codebook, else PVQ (CELT_SPEC §8.2.3, §8.2.6,
+    /// exceeds the largest codebook, else PVQ (`CELT_SPEC` §8.2.3, §8.2.6,
     /// §8.2.7). `blocks` on entry is this call's B0.
     fn partition(
         &mut self,
@@ -547,7 +552,7 @@ impl<C: Coder> Ctx<'_, C> {
         }
     }
 
-    /// A stereo band (CELT_SPEC §8.2.4, §8.2.5, §8.2.6, §8.2.8).
+    /// A stereo band (`CELT_SPEC` §8.2.4, §8.2.5, §8.2.6, §8.2.8).
     fn stereo_band(
         &mut self,
         x: &mut [f32],
@@ -638,7 +643,7 @@ impl<C: Coder> Ctx<'_, C> {
         cm
     }
 
-    /// The theta step (CELT_SPEC §8.2.4): the split of the budget between
+    /// The theta step (`CELT_SPEC` §8.2.4): the split of the budget between
     /// the two halves (mono split) or mid and side (stereo). `b0` selects
     /// the PDF, `blocks` (the current B) the fill masks. On the encoder,
     /// a stereo `x`, `y` (left, right) are replaced by mid and side, or by
@@ -774,7 +779,7 @@ impl<C: Coder> Ctx<'_, C> {
         }
     }
 
-    /// PVQ with `k` pulses (CELT_SPEC §8.3): the encoder searches and codes
+    /// PVQ with `k` pulses (`CELT_SPEC` §8.3): the encoder searches and codes
     /// the vector; the decoder decodes, normalises to `gain` and spreads.
     fn pvq(&mut self, x: &mut [f32], k: usize, blocks: usize, gain: f32) -> u32 {
         let n = x.len();
@@ -811,7 +816,7 @@ impl<C: Coder> Ctx<'_, C> {
     }
 }
 
-/// The theta resolution (CELT_SPEC §8.2.4 step 2).
+/// The theta resolution (`CELT_SPEC` §8.2.4 step 2).
 fn compute_qn(n: i32, b: i32, offset: i32, pulse_cap: i32, stereo: bool) -> i32 {
     let mut n2 = 2 * n - 1;
     if stereo && n == 2 {
@@ -827,19 +832,19 @@ fn compute_qn(n: i32, b: i32, offset: i32, pulse_cap: i32, stereo: bool) -> i32 
     ((qn + 1) >> 1) << 1
 }
 
-/// `(16384 + a·c) >> 15` (CELT_SPEC §8.2.4).
+/// `(16384 + a·c) >> 15` (`CELT_SPEC` §8.2.4).
 fn frac_mul16(a: i32, c: i32) -> i32 {
     (16384 + a * c) >> 15
 }
 
-/// The bit-exact cosine of CELT_SPEC §8.2.4, `x` in 1/16384 of π/2.
+/// The bit-exact cosine of `CELT_SPEC` §8.2.4, `x` in 1/16384 of π/2.
 fn cosx(x: i32) -> i32 {
     let t = (4096 + x * x) >> 13;
     let r = (32767 - t) + frac_mul16(t, -7651 + frac_mul16(t, 8277 + frac_mul16(-626, t)));
     1 + r
 }
 
-/// The bit-exact log2(s/c) of CELT_SPEC §8.2.4, in 1/2048.
+/// The bit-exact log2(s/c) of `CELT_SPEC` §8.2.4, in 1/2048.
 fn log2tan(s: i32, c: i32) -> i32 {
     let lc = 32 - (c as u32).leading_zeros() as i32;
     let ls = 32 - (s as u32).leading_zeros() as i32;
@@ -862,7 +867,7 @@ fn isqrt(x: u32) -> u32 {
     r as u32
 }
 
-/// The Haar step of CELT_SPEC §8.2.2 on `n` rows of `stride` interleaved
+/// The Haar step of `CELT_SPEC` §8.2.2 on `n` rows of `stride` interleaved
 /// columns.
 fn haar(v: &mut [f32], n: usize, stride: usize) {
     // 0.70710678 (CELT_SPEC §8.2.2).
@@ -878,7 +883,7 @@ fn haar(v: &mut [f32], n: usize, stride: usize) {
     }
 }
 
-/// The block order of `deinterleave` (CELT_SPEC §8.2.2).
+/// The block order of `deinterleave` (`CELT_SPEC` §8.2.2).
 fn block_order(stride: usize, hadamard: bool) -> impl Fn(usize) -> usize {
     let m = mode();
     move |i| {
@@ -891,7 +896,7 @@ fn block_order(stride: usize, hadamard: bool) -> impl Fn(usize) -> usize {
 }
 
 /// Coefficients interleaved by block become contiguous per block
-/// (CELT_SPEC §8.2.2).
+/// (`CELT_SPEC` §8.2.2).
 fn deinterleave(v: &mut [f32], n0: usize, stride: usize, hadamard: bool) {
     let ord = block_order(stride, hadamard);
     let mut t = vec![0.0f32; n0 * stride];
@@ -915,7 +920,7 @@ fn interleave(v: &mut [f32], n0: usize, stride: usize, hadamard: bool) {
     v[..n0 * stride].copy_from_slice(&t);
 }
 
-/// Scales `x` to norm `gain` (CELT_SPEC §8.3.3).
+/// Scales `x` to norm `gain` (`CELT_SPEC` §8.3.3).
 pub(crate) fn renormalise(x: &mut [f32], gain: f32) {
     let e = 1e-15 + x.iter().map(|v| v * v).sum::<f32>();
     let g = gain / e.sqrt();
@@ -924,7 +929,7 @@ pub(crate) fn renormalise(x: &mut [f32], gain: f32) {
     }
 }
 
-/// The stereo merge of CELT_SPEC §8.5: unit-norm left and right from the
+/// The stereo merge of `CELT_SPEC` §8.5: unit-norm left and right from the
 /// unit-norm mid `x` and the scaled side `y`.
 fn stereo_merge(x: &mut [f32], y: &mut [f32], mid: f32) {
     let xp = mid * x.iter().zip(y.iter()).map(|(a, b)| a * b).sum::<f32>();
@@ -945,7 +950,7 @@ fn stereo_merge(x: &mut [f32], y: &mut [f32], mid: f32) {
     }
 }
 
-/// The spreading rotation of CELT_SPEC §8.3.4: the decoder's direction,
+/// The spreading rotation of `CELT_SPEC` §8.3.4: the decoder's direction,
 /// or its exact inverse for the encoder.
 fn exp_rotation(x: &mut [f32], blocks: usize, k: usize, spread: u32, inverse: bool) {
     let n = x.len();
@@ -980,7 +985,7 @@ fn exp_rotation(x: &mut [f32], blocks: usize, k: usize, spread: u32, inverse: bo
     }
 }
 
-/// One pass pair of Givens rotations at distance `d` (CELT_SPEC §8.3.4).
+/// One pass pair of Givens rotations at distance `d` (`CELT_SPEC` §8.3.4).
 fn rot(v: &mut [f32], d: usize, c: f32, s: f32) {
     let l = v.len();
     let step = |v: &mut [f32], k: usize| {

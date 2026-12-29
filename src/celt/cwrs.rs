@@ -109,6 +109,10 @@ fn decode_with(vv: impl Fn(usize, usize) -> u64, i: u32, n: usize, k: usize, y: 
     let mut k = k;
     for j in 0..n {
         let rem = n - j;
+        #[allow(
+            clippy::manual_midpoint,
+            reason = "one step of an inner loop, and the sum cannot overflow"
+        )]
         let mut p = (vv(rem - 1, k) + vv(rem, k)) / 2;
         let neg = i >= p;
         if neg {
@@ -144,7 +148,12 @@ fn encode_with(vv: impl Fn(usize, usize) -> u64, y: &[i32], k: usize) -> u32 {
     for (j, &yj) in y.iter().enumerate() {
         let rem = n - j;
         if yj < 0 {
-            i += (vv(rem - 1, k) + vv(rem, k)) / 2;
+            #[allow(
+                clippy::manual_midpoint,
+                reason = "one step of an inner loop, and the sum cannot overflow"
+            )]
+            let below = (vv(rem - 1, k) + vv(rem, k)) / 2;
+            i += below;
         }
         let m = yj.unsigned_abs() as usize;
         // Magnitudes are laid out largest first: the block of magnitude m
@@ -163,6 +172,14 @@ mod tests {
 
     #[test]
     fn small_values() {
+        /// C(n, k), the binomial coefficient.
+        fn c(n: u64, k: u64) -> u64 {
+            if k > n {
+                return 0;
+            }
+            (0..k).fold(1, |acc, i| acc * (n - i) / (i + 1))
+        }
+
         assert_eq!(v(1, 5), 2);
         assert_eq!(v(2, 1), 4);
         assert_eq!(v(4, 1), 8);
@@ -171,12 +188,6 @@ mod tests {
         assert_eq!(v(0, 3), 0);
         // V(N,K) = sum over the number of non-zero positions m of
         // 2^m C(N,m) C(K-1,m-1).
-        fn c(n: u64, k: u64) -> u64 {
-            if k > n {
-                return 0;
-            }
-            (0..k).fold(1, |acc, i| acc * (n - i) / (i + 1))
-        }
         for n in 1..9u64 {
             for k in 1..9u64 {
                 let direct: u64 = (1..=n.min(k))

@@ -41,6 +41,11 @@ pub struct Decoder {
 impl Decoder {
     /// A decoder producing `channels` (1 or 2) interleaved channels at
     /// `sample_rate` (8, 12, 16, 24 or 48 kHz).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`](crate::Error::Config) for any other sample rate or
+    /// channel count.
     pub fn new(sample_rate: u32, channels: usize) -> Result<Self> {
         if !SAMPLE_RATES.contains(&sample_rate) {
             return Err(config(format!(
@@ -69,24 +74,28 @@ impl Decoder {
     }
 
     /// The output sample rate.
+    #[must_use]
     pub fn sample_rate(&self) -> u32 {
         self.fs
     }
 
     /// The number of output channels.
+    #[must_use]
     pub fn channels(&self) -> usize {
         self.channels
     }
 
     /// The range coder's final state after the last packet (RFC 6716 §6:
-    /// a conforming decoder reproduces the reference's), XORed with that of
+    /// a conforming decoder reproduces the reference's), combined by XOR with that of
     /// the redundant frame, if any.
+    #[must_use]
     pub fn final_range(&self) -> u32 {
         self.final_range
     }
 
     /// Duration in samples per channel (at the output rate) of the last
     /// packet decoded or concealed.
+    #[must_use]
     pub fn last_packet_duration(&self) -> usize {
         self.last_duration * self.fs as usize / 48000
     }
@@ -113,6 +122,12 @@ impl Decoder {
     /// Decodes a packet into interleaved samples at the output rate (±1.0
     /// full scale). `None` (a lost packet) conceals one packet's worth of
     /// audio, the duration of the last packet.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidPacket`](crate::Error::InvalidPacket) when the packet
+    /// breaks the framing rules of RFC 6716 §3; a lost packet is never an
+    /// error.
     pub fn decode(&mut self, packet: Option<&[u8]>) -> Result<Vec<f32>> {
         match packet {
             None | Some([]) => {
@@ -144,6 +159,11 @@ impl Decoder {
     /// Recovers the packet before `next` from `next`'s LBRR data (forward
     /// error correction, §4.2.5): one frame of `next`'s frame size. When
     /// `next` carries no LBRR data for it, this is concealment.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidPacket`](crate::Error::InvalidPacket) when `next` breaks
+    /// the framing rules of RFC 6716 §3.
     pub fn decode_fec(&mut self, next: &[u8]) -> Result<Vec<f32>> {
         let p = packet::parse(next)?;
         let toc = p.toc;
@@ -171,21 +191,14 @@ impl Decoder {
         let mut out = Vec::new();
         let mut left = n;
         while left > 0 {
-            let chunk = match self.prev_mode {
-                Some(Mode::Silk) | Some(Mode::Hybrid) => {
-                    if left >= 960 {
-                        960
-                    } else {
-                        480
-                    }
+            let chunk = if let Some(Mode::Silk | Mode::Hybrid) = self.prev_mode {
+                if left >= 960 { 960 } else { 480 }
+            } else {
+                let mut c = 960;
+                while c > left && c > 120 {
+                    c /= 2;
                 }
-                _ => {
-                    let mut c = 960;
-                    while c > left && c > 120 {
-                        c /= 2;
-                    }
-                    c
-                }
+                c
             };
             let pcm = self.decode_frame(
                 None,
@@ -203,7 +216,7 @@ impl Decoder {
         out
     }
 
-    fn silk_to_pcm(&mut self, chans: Vec<Vec<f32>>, out: &mut [f32]) {
+    fn silk_to_pcm(&mut self, chans: &[Vec<f32>], out: &mut [f32]) {
         let fs_khz = self.silk.fs_khz();
         let in_rate = fs_khz * 1000;
         if self
@@ -295,7 +308,7 @@ impl Decoder {
                 cc,
                 fec,
             );
-            self.silk_to_pcm(chans, &mut pcm);
+            self.silk_to_pcm(&chans, &mut pcm);
         }
         // §4.5.1: redundancy.
         let mut redundancy = false;

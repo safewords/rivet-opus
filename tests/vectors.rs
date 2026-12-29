@@ -11,13 +11,14 @@ use std::path::PathBuf;
 mod opus_compare;
 
 fn dir() -> Option<PathBuf> {
-    let d = std::env::var_os("OPUS_TESTVECTORS")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
+    let d = std::env::var_os("OPUS_TESTVECTORS").map_or_else(
+        || {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("tests")
                 .join("vectors")
-        });
+        },
+        PathBuf::from,
+    );
     let found = d.join("testvector01.bit").exists();
     assert!(
         found || std::env::var_os("OPUS_REQUIRE_VECTORS").is_none(),
@@ -142,7 +143,7 @@ fn test_vectors_48k() {
         let (mono, bad_mono, _) = decode(&packets, 48000, 1, true);
         let mono_ref: Vec<f32> = reference_m
             .chunks_exact(2)
-            .map(|c| 0.5 * (c[0] + c[1]))
+            .map(|c| f32::midpoint(c[0], c[1]))
             .collect();
         let (snr_mono, maxerr_mono) = compare(&mono_ref, &mono);
         eprintln!(
@@ -194,14 +195,14 @@ fn test_vectors_other_rates() {
     }
 }
 
-/// The lowest opus_compare quality accepted by this crate's own tests: a
+/// The lowest `opus_compare` quality accepted by this crate's own tests: a
 /// regression guard well above the RFC's threshold of 0.
 const Q_GUARD: f64 = 30.0;
 
 /// The conformance criterion of RFC 6716 §6, with the test vectors and
 /// two reference sets of RFC 8251 §11: for every vector, every output rate
 /// (8, 12, 16, 24, 48 kHz) and both channel counts, the decoder's final
-/// range must match on every packet and its output must reach opus_compare
+/// range must match on every packet and its output must reach `opus_compare`
 /// quality Q >= 0 against the reference output. RFC 8251 accepts either
 /// set; the normal set (`.dec`) is decoded with phase inversion, the `m`
 /// set (`m.dec`) without, and both are required here. Every Q must also

@@ -1,4 +1,4 @@
-//! Vector kernels, chosen at run time (AVX2 on x86-64, NEON on AArch64)
+//! Vector kernels, chosen at run time (AVX2 on x86-64, NEON on `AArch64`)
 //! with a portable fallback.
 //!
 //! Every path computes the same thing in the same order: eight lanes, each
@@ -59,7 +59,9 @@ pub(crate) fn dot_scalar(a: &[f32], b: &[f32]) -> f32 {
 #[allow(unsafe_code)]
 mod x86 {
     use super::{LANES, reduce};
-    use std::arch::x86_64::*;
+    use std::arch::x86_64::{
+        _mm256_add_ps, _mm256_loadu_ps, _mm256_mul_ps, _mm256_setzero_ps, _mm256_storeu_ps,
+    };
 
     /// [`super::dot`] with 256-bit vectors: one vector holds the eight
     /// lanes.
@@ -96,7 +98,7 @@ mod x86 {
 #[allow(unsafe_code)]
 mod arm {
     use super::{LANES, reduce};
-    use std::arch::aarch64::*;
+    use std::arch::aarch64::{vaddq_f32, vdupq_n_f32, vld1q_f32, vmulq_f32, vst1q_f32};
 
     /// [`super::dot`] with two 128-bit vectors holding lanes 0-3 and 4-7.
     ///
