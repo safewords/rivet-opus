@@ -129,10 +129,8 @@ impl CeltDecoder {
         let tell = ec.tell();
         let silence = if tell >= total_bits {
             true
-        } else if tell == 1 {
-            ec.bit_logp(15)
         } else {
-            false
+            tell == 1 && ec.bit_logp(15)
         };
         if silence {
             ec.add_bits(total_bits - ec.tell());
