@@ -36,6 +36,7 @@ pub struct RangeDecoder<'a> {
 
 impl<'a> RangeDecoder<'a> {
     /// Starts decoding `buf` (§4.1.1).
+    #[must_use]
     pub fn new(buf: &'a [u8]) -> Self {
         let mut d = Self {
             buf,
@@ -209,22 +210,26 @@ impl<'a> RangeDecoder<'a> {
 
     /// Bits used so far, rounded up (§4.1.6.1).
     #[inline]
+    #[must_use]
     pub fn tell(&self) -> i32 {
         self.nbits_total - ilog(self.rng)
     }
 
     /// Bits used so far in 1/8 bits (§4.1.6.2).
+    #[must_use]
     pub fn tell_frac(&self) -> i32 {
         tell_frac(self.nbits_total, self.rng)
     }
 
     /// The current range: after the last symbol of a frame, the "final range"
     /// a conforming decoder must reproduce (RFC 6716 §6).
+    #[must_use]
     pub fn range(&self) -> u32 {
         self.rng
     }
 
     /// The frame's size in bytes (as shrunk by [`Self::shrink`]).
+    #[must_use]
     pub fn storage(&self) -> usize {
         self.storage
     }
@@ -236,6 +241,7 @@ impl<'a> RangeDecoder<'a> {
     }
 
     /// Whether an out-of-range value was decoded.
+    #[must_use]
     pub fn error(&self) -> bool {
         self.error
     }
@@ -278,6 +284,7 @@ pub struct RangeEncoder {
 
 impl RangeEncoder {
     /// An encoder for a frame of exactly `size` bytes.
+    #[must_use]
     pub fn new(size: usize) -> Self {
         Self {
             buf: vec![0; size],
@@ -438,31 +445,37 @@ impl RangeEncoder {
 
     /// Bits used so far, rounded up.
     #[inline]
+    #[must_use]
     pub fn tell(&self) -> i32 {
         self.nbits_total - ilog(self.rng)
     }
 
     /// Bits used so far in 1/8 bits.
+    #[must_use]
     pub fn tell_frac(&self) -> i32 {
         tell_frac(self.nbits_total, self.rng)
     }
 
     /// The current range (the "final range" once the frame is done).
+    #[must_use]
     pub fn range(&self) -> u32 {
         self.rng
     }
 
     /// The frame size in bytes.
+    #[must_use]
     pub fn storage(&self) -> usize {
         self.buf.len()
     }
 
     /// Bytes written from the front so far (range-coded data only).
+    #[must_use]
     pub fn range_bytes(&self) -> usize {
         self.offs
     }
 
     /// Whether the frame overflowed.
+    #[must_use]
     pub fn error(&self) -> bool {
         self.error
     }
@@ -479,6 +492,7 @@ impl RangeEncoder {
     }
 
     /// Finalizes the frame (§5.1.5) and returns its bytes.
+    #[must_use]
     pub fn finish(mut self) -> Vec<u8> {
         self.done();
         self.buf
@@ -566,7 +580,7 @@ impl Coder for RangeDecoder<'_> {
         self.decode(ft)
     }
     fn code(&mut self, fl: u32, fh: u32, ft: u32) {
-        self.update(fl, fh, ft)
+        self.update(fl, fh, ft);
     }
 }
 
@@ -591,7 +605,7 @@ impl Coder for RangeEncoder {
         unreachable!("decode_fs on an encoder")
     }
     fn code(&mut self, fl: u32, fh: u32, ft: u32) {
-        self.encode(fl, fh, ft)
+        self.encode(fl, fh, ft);
     }
 }
 

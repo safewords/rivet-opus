@@ -127,6 +127,11 @@ fn valid_frame_size(n: usize) -> bool {
 
 impl Encoder {
     /// An encoder with the given settings.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`](crate::Error::Config) for a sample rate, channel count
+    /// or frame size Opus does not have, or a bit rate outside 6–510 kb/s.
     pub fn new(cfg: EncoderConfig) -> Result<Self> {
         if !crate::decoder::SAMPLE_RATES.contains(&cfg.sample_rate) {
             return Err(config(format!(
@@ -185,27 +190,36 @@ impl Encoder {
     }
 
     /// The settings in use.
+    #[must_use]
     pub fn config(&self) -> &EncoderConfig {
         &self.cfg
     }
 
     /// Samples at 48 kHz by which the decoded output lags the input: the
     /// stream's pre-skip.
+    #[must_use]
     pub fn lookahead(&self) -> usize {
         LOOKAHEAD_48K + self.upsample_delay
     }
 
     /// Input samples per channel that make one packet.
+    #[must_use]
     pub fn frame_samples(&self) -> usize {
         self.cfg.frame_size * self.cfg.sample_rate as usize / 48000
     }
 
     /// The range coder's final state of the last packet (of its last frame).
+    #[must_use]
     pub fn final_range(&self) -> u32 {
         self.final_range
     }
 
     /// Changes the target bit rate.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`](crate::Error::Config) outside 6–510 kb/s; the rate
+    /// then stays as it was.
     pub fn set_bitrate(&mut self, bitrate: u32) -> Result<()> {
         if !(6000..=510_000).contains(&bitrate) {
             return Err(config(format!("bit rate {bitrate} outside 6-510 kb/s")));
@@ -326,6 +340,11 @@ impl Encoder {
 
     /// Encodes one packet from `pcm`: exactly [`Self::frame_samples`]
     /// interleaved samples per channel at the input rate, ±1.0 full scale.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadArgument`](crate::Error::BadArgument) when `pcm` is any
+    /// other length.
     pub fn encode(&mut self, pcm: &[f32]) -> Result<Vec<u8>> {
         let c = self.cfg.channels;
         let need = self.frame_samples() * c;
@@ -536,7 +555,7 @@ impl Encoder {
             // in L = mid + side, and each side's tone crossed over at -8 to
             // -14 dB at 24-32 kb/s. At 80 % the same pair stays 24-33 dB
             // apart at 32 kb/s (tests/stereo_separation.rs).
-            let per_ch = self.cfg.bitrate as f64 / c as f64;
+            let per_ch = f64::from(self.cfg.bitrate) / c as f64;
             let silk_rate = (HYBRID_SILK_SHARE * per_ch).clamp(8000.0, 22000.0) * c as f64;
             let silk_bits =
                 ((silk_rate * sub as f64 / 48000.0) as i32).min(per_frame as i32 * 8 - 40);

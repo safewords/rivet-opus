@@ -191,13 +191,13 @@ pub(crate) fn design(n: usize, wp: f64, ws: f64, wf: f64, tau: f64, gain: f64) -
     // The target: a pure delay in the passband, tapering as a raised cosine
     // to zero across the transition band (Simpson's rule there).
     let steps = 512;
-    let h = (we - wp) / steps as f64;
+    let h = (we - wp) / f64::from(steps);
     let p: Vec<f64> = (0..n)
         .map(|k| {
             let k = k as f64 - tau;
             let mut t = 0.0;
             for i in 0..=steps {
-                let w = wp + i as f64 * h;
+                let w = wp + f64::from(i) * h;
                 let a = 0.5 + 0.5 * (PI * (w - wp) / (ws - wp)).cos();
                 let c = if i == 0 || i == steps {
                     1.0
@@ -252,7 +252,9 @@ fn design_kernel(in_rate: usize, out_rate: usize, delay_ms: f64) -> Kernel {
         let j_min = (t - n as isize + 1 + l - 1).div_euclid(l);
         let mut kern: Vec<f64> = (j_min..=j_max).map(|j| h[(t - j * l) as usize]).collect();
         let dc: f64 = kern.iter().sum();
-        kern.iter_mut().for_each(|v| *v /= dc);
+        for v in &mut kern {
+            *v /= dc;
+        }
         taps.push(kern.iter().map(|&v| v as f32).collect());
         first.push(j_min);
     }
@@ -478,7 +480,7 @@ mod tests {
 
     /// Prints the table of `docs/VALIDATION.md`.
     #[test]
-    #[ignore]
+    #[ignore = "prints a table and checks nothing"]
     fn print_response_table() {
         println!(
             "| in → out | delay (ms) | taps (per branch) | passband ripple | delay error | at fc | near stopband | far stopband |"

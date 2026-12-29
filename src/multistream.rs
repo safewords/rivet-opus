@@ -35,6 +35,7 @@ pub struct OpusHead {
 /// coded by [`MultistreamEncoder`](crate::MultistreamEncoder): `(streams,
 /// coupled, mapping)` for 1 to 8 channels. Pairs that belong together
 /// (front, rear, side) share a coupled stream; centre and LFE are mono.
+#[must_use]
 pub fn family1_layout(channels: u8) -> Option<(u8, u8, &'static [u8])> {
     Some(match channels {
         1 => (1, 0, &[0]),
@@ -57,6 +58,10 @@ pub fn family1_layout(channels: u8) -> Option<(u8, u8, &'static [u8])> {
 
 impl OpusHead {
     /// A head for `channels` with family 0 (1–2 channels) or 1 (3–8).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] for 0 or more than 8 channels.
     pub fn new(channels: u8, pre_skip: u16, input_sample_rate: u32) -> Result<Self> {
         let (streams, coupled, mapping) = family1_layout(channels).ok_or_else(|| {
             Error::Config(format!(
@@ -69,7 +74,7 @@ impl OpusHead {
             pre_skip,
             input_sample_rate,
             output_gain: 0,
-            family: if channels <= 2 { 0 } else { 1 },
+            family: u8::from(channels > 2),
             streams,
             coupled,
             mapping: mapping.to_vec(),
@@ -78,6 +83,11 @@ impl OpusHead {
 
     /// Parses an identification header, with or without the `OpusHead`
     /// magic (MP4 `dOps` and Matroska `CodecPrivate` forms differ in it).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidHead`] when the header is cut short, has an incompatible
+    /// version or describes streams or a mapping that cannot be.
     pub fn parse(data: &[u8]) -> Result<Self> {
         let bad = |why: String| Error::InvalidHead(why);
         let body = data.strip_prefix(b"OpusHead").unwrap_or(data);
@@ -147,6 +157,7 @@ impl OpusHead {
     }
 
     /// The header with the `OpusHead` magic (the Ogg packet).
+    #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut v = b"OpusHead".to_vec();
         v.extend_from_slice(&self.body());
@@ -155,6 +166,7 @@ impl OpusHead {
 
     /// The header without the magic (the `dOps` / `CodecPrivate` body
     /// layout, little-endian as in Ogg).
+    #[must_use]
     pub fn body(&self) -> Vec<u8> {
         let mut v = vec![self.version, self.channels];
         v.extend_from_slice(&self.pre_skip.to_le_bytes());
@@ -170,6 +182,7 @@ impl OpusHead {
     }
 
     /// The linear factor of the output gain.
+    #[must_use]
     pub fn gain_factor(&self) -> f32 {
         10f32.powf(f32::from(self.output_gain) / (20.0 * 256.0))
     }
@@ -188,8 +201,14 @@ pub struct MultistreamDecoder {
 impl MultistreamDecoder {
     /// A decoder for `streams` streams of which `coupled` are stereo, with
     /// one `mapping` entry per output channel.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] when `streams` is 0 or less than `coupled`, the two add
+    /// up to more than 255, `mapping` is empty or names a channel that is not
+    /// decoded, or [`Decoder::new`] refuses the sample rate.
     pub fn new(sample_rate: u32, streams: u8, coupled: u8, mapping: &[u8]) -> Result<Self> {
-        if streams == 0 || coupled > streams {
+        if streams == 0 || coupled > streams || usize::from(streams) + usize::from(coupled) > 255 {
             return Err(Error::Config(format!(
                 "{streams} streams, {coupled} coupled"
             )));
@@ -213,6 +232,10 @@ impl MultistreamDecoder {
 
     /// A decoder for the stream an `OpusHead` describes, applying its
     /// output gain.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::new`].
     pub fn from_head(head: &OpusHead, sample_rate: u32) -> Result<Self> {
         let mut d = Self::new(sample_rate, head.streams, head.coupled, &head.mapping)?;
         d.gain = head.gain_factor();
@@ -220,6 +243,7 @@ impl MultistreamDecoder {
     }
 
     /// Output channels.
+    #[must_use]
     pub fn channels(&self) -> usize {
         self.mapping.len()
     }
@@ -239,12 +263,18 @@ impl MultistreamDecoder {
     }
 
     /// The XOR of the streams' final ranges.
+    #[must_use]
     pub fn final_range(&self) -> u32 {
         self.decoders.iter().fold(0, |a, d| a ^ d.final_range())
     }
 
     /// Decodes one multistream packet (`None`: lost) into interleaved
     /// samples, one per output channel.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidPacket`] when a stream's packet breaks the framing rules
+    /// of RFC 6716 §3 or Appendix B.
     pub fn decode(&mut self, packet: Option<&[u8]>) -> Result<Vec<f32>> {
         let n = self.decoders.len();
         let mut outs: Vec<Vec<f32>> = Vec::with_capacity(n);
@@ -318,6 +348,11 @@ pub struct MultistreamEncoder {
 impl MultistreamEncoder {
     /// An encoder for `cfg.channels` (1–8) input channels in Vorbis order;
     /// `cfg.bitrate` is the total for all streams.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] for 0 or more than 8 channels, and for what
+    /// [`Encoder::new`] refuses in a stream's share of `cfg`.
     pub fn new(cfg: EncoderConfig) -> Result<Self> {
         let ch =
             u8::try_from(cfg.channels).map_err(|_| Error::Config("too many channels".into()))?;
@@ -369,26 +404,35 @@ impl MultistreamEncoder {
     }
 
     /// The identification header describing the stream.
+    #[must_use]
     pub fn head(&self) -> &OpusHead {
         &self.head
     }
 
     /// Samples at 48 kHz of encoder delay (the head's pre-skip).
+    #[must_use]
     pub fn lookahead(&self) -> usize {
         self.encoders[0].lookahead()
     }
 
     /// Input samples per channel that make one packet.
+    #[must_use]
     pub fn frame_samples(&self) -> usize {
         self.encoders[0].frame_samples()
     }
 
     /// The XOR of the streams' final ranges.
+    #[must_use]
     pub fn final_range(&self) -> u32 {
         self.encoders.iter().fold(0, |a, e| a ^ e.final_range())
     }
 
     /// Encodes one packet from interleaved input in Vorbis channel order.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadArgument`] when `pcm` is not exactly one packet of samples
+    /// ([`Self::frame_samples`] per channel).
     pub fn encode(&mut self, pcm: &[f32]) -> Result<Vec<u8>> {
         let c = self.mapping.len();
         let n = self.frame_samples();
@@ -462,6 +506,21 @@ mod tests {
             "index past the decoded channels"
         );
     }
+
+    /// RFC 7845 5.1.1: streams and coupled streams add up to 255 at most.
+    #[test]
+    fn a_decoder_has_255_channels_at_most() {
+        for (streams, coupled) in [(128, 128), (255, 1), (255, 255)] {
+            assert!(
+                matches!(
+                    MultistreamDecoder::new(48_000, streams, coupled, &[0]),
+                    Err(Error::Config(_))
+                ),
+                "{streams} streams, {coupled} coupled"
+            );
+        }
+        assert!(MultistreamDecoder::new(48_000, 128, 127, &[254]).is_ok());
+    }
 }
 
 #[cfg(test)]
@@ -492,7 +551,7 @@ mod round_trip {
             };
             let mut enc = MultistreamEncoder::new(cfg).unwrap();
             let head = OpusHead::parse(&enc.head().to_bytes()).unwrap();
-            assert_eq!(head.family, if ch <= 2 { 0 } else { 1 });
+            assert_eq!(head.family, u8::from(ch > 2));
             let mut dec = MultistreamDecoder::from_head(&head, 48000).unwrap();
             let n = enc.frame_samples();
             let mut out = Vec::new();

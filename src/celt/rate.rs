@@ -1,4 +1,4 @@
-//! Bit allocation (CELT_SPEC §5.2, §6, §7.4; RFC 6716 §4.3.3, §5.3.4):
+//! Bit allocation (`CELT_SPEC` §5.2, §6, §7.4; RFC 6716 §4.3.3, §5.3.4):
 //! band boosts, caps, the reservations, the search over the static
 //! allocation table, band skipping, intensity/dual stereo, and the split
 //! of each band's budget into fine energy and shape bits. All integer and
@@ -13,7 +13,7 @@ fn width(j: usize) -> i32 {
     (EBANDS[j + 1] - EBANDS[j]) as i32
 }
 
-/// The caps of CELT_SPEC §6.1: the most eighth bits each band may get.
+/// The caps of `CELT_SPEC` §6.1: the most eighth bits each band may get.
 pub(crate) fn init_caps(lm: usize, c: usize) -> [i32; NB_EBANDS] {
     let row = &mode().cache_caps[2 * lm + c - 1];
     let mut cap = [0i32; NB_EBANDS];
@@ -24,7 +24,7 @@ pub(crate) fn init_caps(lm: usize, c: usize) -> [i32; NB_EBANDS] {
 }
 
 /// The pseudo-pulse index whose cost is nearest `b` eighth bits, ties to
-/// the smaller (CELT_SPEC §7.4; RFC 6716 §4.3.4.1).
+/// the smaller (`CELT_SPEC` §7.4; RFC 6716 §4.3.4.1).
 pub(crate) fn bits2pulses(band: usize, lm: i32, b: i32) -> usize {
     let cache = mode().cache(band, lm);
     let b = b - 1;
@@ -46,7 +46,7 @@ pub(crate) fn bits2pulses(band: usize, lm: i32, b: i32) -> usize {
     }
 }
 
-/// The cost in eighth bits of pseudo-pulse index `q` (CELT_SPEC §7.4).
+/// The cost in eighth bits of pseudo-pulse index `q` (`CELT_SPEC` §7.4).
 pub(crate) fn pulses2bits(band: usize, lm: i32, q: usize) -> i32 {
     if q == 0 {
         0
@@ -55,7 +55,7 @@ pub(crate) fn pulses2bits(band: usize, lm: i32, q: usize) -> i32 {
     }
 }
 
-/// Band boosts (CELT_SPEC §5.2; RFC 6716 §4.3.3). `want[i]` is how many
+/// Band boosts (`CELT_SPEC` §5.2; RFC 6716 §4.3.3). `want[i]` is how many
 /// boost quanta the encoder asks for band `i` (ignored by the decoder).
 /// Returns the boosts in eighth bits and the frame budget reduced by them
 /// (`total` of §5.2, which also gates the trim).
@@ -98,7 +98,7 @@ pub(crate) fn code_boosts<C: Coder>(
     (offsets, total)
 }
 
-/// The encoder's free choices in the allocation (CELT_SPEC §6.6, §6.7).
+/// The encoder's free choices in the allocation (`CELT_SPEC` §6.6, §6.7).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EncoderChoices {
     /// The intensity stereo band it would like (clamped to the coded
@@ -110,7 +110,7 @@ pub(crate) struct EncoderChoices {
     pub prev_coded: usize,
 }
 
-/// The result of the allocation (CELT_SPEC §6.9 outputs).
+/// The result of the allocation (`CELT_SPEC` §6.9 outputs).
 #[derive(Clone, Debug)]
 pub(crate) struct Allocation {
     /// Shape budget per band in eighth bits.
@@ -129,7 +129,7 @@ pub(crate) struct Allocation {
     pub dual_stereo: bool,
 }
 
-/// The allocation of CELT_SPEC §6.2–§6.9 (RFC 6716 §4.3.3) for `bits`
+/// The allocation of `CELT_SPEC` §6.2–§6.9 (RFC 6716 §4.3.3) for `bits`
 /// eighth bits (after the anti-collapse reservation), coding the skip
 /// flags, intensity and dual stereo on the way.
 pub(crate) fn compute_allocation<C: Coder>(
@@ -187,7 +187,7 @@ pub(crate) fn compute_allocation<C: Coder>(
     let mut lo = 1usize;
     let mut hi = 10usize;
     while lo <= hi {
-        let mid = (lo + hi) >> 1;
+        let mid = usize::midpoint(lo, hi);
         let mut psum = 0;
         let mut done = false;
         for j in (start..end).rev() {

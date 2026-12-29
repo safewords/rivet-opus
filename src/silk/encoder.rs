@@ -24,7 +24,15 @@ use super::decoder::{
     ChannelState, CondCoding, FrameParams, contour_icdf, contour_offsets, gain_q16, ltp_taps,
 };
 use super::nlsf;
-use super::tables::*;
+use super::tables::{
+    FRAME_TYPE_ACTIVE_ICDF, FRAME_TYPE_INACTIVE_ICDF, GAIN_DELTA_ICDF, GAIN_LSB_ICDF,
+    GAIN_MSB_ICDF, LBRR_FLAGS_2_ICDF, LBRR_FLAGS_3_ICDF, LSB_ICDF, LTP_FILTER_ICDF, LTP_SCALE_ICDF,
+    MID_ONLY_ICDF, NLSF_EXT_ICDF, NLSF_INTERP_ICDF, NLSF_STAGE1_ICDF, PERIODICITY_ICDF,
+    PITCH_DELTA_ICDF, PITCH_HIGH_ICDF, PITCH_LOW_MB_ICDF, PITCH_LOW_NB_ICDF, PITCH_LOW_WB_ICDF,
+    PULSE_COUNT_ICDF, QUANT_OFFSETS_Q23, RATE_LEVEL_ICDF, SEED_ICDF, SHELL2_ICDF, SHELL4_ICDF,
+    SHELL8_ICDF, SHELL16_ICDF, SIGN_ICDF, STEREO_STAGE1_ICDF, STEREO_STAGE2_ICDF,
+    STEREO_STAGE3_ICDF, STEREO_WEIGHTS_Q13,
+};
 use super::{FrameIndices, SignalType};
 use crate::range::RangeEncoder;
 
@@ -270,7 +278,7 @@ fn lpc_analysis(x: &[f32], d: usize) -> Vec<f64> {
     }
     let (mut a, _) = levinson(&r, d);
     let mut g = 1.0;
-    for v in a.iter_mut() {
+    for v in &mut a {
         g *= 0.995;
         *v *= g;
     }
@@ -391,7 +399,7 @@ fn lpc_to_nlsf(a: &[f64]) -> Option<Vec<i32>> {
             if prev_v == 0.0 || prev_v.signum() != v.signum() {
                 let (mut lo, mut hi, mut flo) = (prev_w, w, prev_v);
                 for _ in 0..30 {
-                    let mid = 0.5 * (lo + hi);
+                    let mid = f64::midpoint(lo, hi);
                     let fm = f(mid);
                     if fm.signum() == flo.signum() {
                         lo = mid;
@@ -400,7 +408,7 @@ fn lpc_to_nlsf(a: &[f64]) -> Option<Vec<i32>> {
                         hi = mid;
                     }
                 }
-                roots.push((0.5 * (lo + hi), is_p));
+                roots.push((f64::midpoint(lo, hi), is_p));
             }
             prev_w = w;
             prev_v = v;
@@ -462,7 +470,7 @@ fn quantize_nlsf(target: &[i32], wb: bool, voiced: bool) -> (usize, [i32; 16]) {
         let wq9 = nlsf::weights_q9(cb, d);
         let mut i2 = [0i32; 16];
         let mut res_q = [0i32; 16];
-        let mut rate = sym_bits(&NLSF_STAGE1_ICDF[s1], i1) as f64;
+        let mut rate = f64::from(sym_bits(&NLSF_STAGE1_ICDF[s1], i1));
         for k in (0..d).rev() {
             let want = (f64::from(target[k] - (cb[k] << 7)) * f64::from(wq9[k]) / 16384.0) as i32;
             let pred = if k + 1 < d {
@@ -772,7 +780,7 @@ impl ChannelEncoder {
             let mut best_p = (f64::MAX, 0usize, [0usize; 4]);
             for p in 0..3 {
                 let count = LTP_FILTER_ICDF[p].len();
-                let mut total = sym_bits(&PERIODICITY_ICDF, p) as f64;
+                let mut total = f64::from(sym_bits(&PERIODICITY_ICDF, p));
                 let mut idx = [0usize; 4];
                 for (k, (wm, wv, e0)) in fits.iter().enumerate() {
                     let mut bi = (f64::MAX, 0usize);
@@ -837,8 +845,8 @@ impl ChannelEncoder {
         }
         // A subframe much quieter than its neighbours still has to absorb
         // their filters' ringing.
-        let top = sigma[..nb_subfr].iter().cloned().fold(0.0f64, f64::max);
-        for v in sigma[..nb_subfr].iter_mut() {
+        let top = sigma[..nb_subfr].iter().copied().fold(0.0f64, f64::max);
+        for v in &mut sigma[..nb_subfr] {
             *v = v.max(0.2 * top);
         }
         let mut ext = self.hist[HIST - 16..].to_vec();
@@ -1153,7 +1161,12 @@ impl SilkEncoder {
         } else {
             for i in 0..total {
                 let (l, r) = (input[2 * i], input[2 * i + 1]);
-                chans[0].push(0.5 * (l + r));
+                #[allow(
+                    clippy::manual_midpoint,
+                    reason = "one step of an inner loop, and the sum cannot overflow"
+                )]
+                let mid = 0.5 * (l + r);
+                chans[0].push(mid);
                 chans[1].push(0.5 * (l - r));
             }
         }
@@ -1477,7 +1490,7 @@ impl SilkEncoder {
         let mut hi = 3.0f64;
         let mut best: Option<(ChannelState, RangeEncoder, f64)> = None;
         for _ in 0..7 {
-            let mid = 0.5 * (lo + hi);
+            let mid = f64::midpoint(lo, hi);
             let mult = mid.exp2();
             let (st, e2, bits, _) = ce.trial(an, frame, nb_subfr, mult, cond, active, enc, 0);
             if bits <= target {
@@ -1576,12 +1589,12 @@ mod tests {
             let mut prev_w = 1e-6;
             let mut prev_v = f(prev_w);
             for j in 1..grid {
-                let w = std::f64::consts::PI * j as f64 / grid as f64;
+                let w = std::f64::consts::PI * f64::from(j) / f64::from(grid);
                 let v = f(w);
                 if prev_v == 0.0 || prev_v.signum() != v.signum() {
                     let (mut lo, mut hi, mut flo) = (prev_w, w, prev_v);
                     for _ in 0..30 {
-                        let mid = 0.5 * (lo + hi);
+                        let mid = f64::midpoint(lo, hi);
                         let fm = f(mid);
                         if fm.signum() == flo.signum() {
                             lo = mid;
@@ -1590,7 +1603,7 @@ mod tests {
                             hi = mid;
                         }
                     }
-                    roots.push((0.5 * (lo + hi), is_p));
+                    roots.push((f64::midpoint(lo, hi), is_p));
                 }
                 prev_w = w;
                 prev_v = v;
@@ -1730,7 +1743,7 @@ mod tests {
                 e += (a - b) * (a - b);
             }
             let snr = 10.0 * (s / e).log10();
-            eprintln!("fs {fs}: SNR {snr:.2} dB at {} b/s", bits as f64 / 1.2);
+            eprintln!("fs {fs}: SNR {snr:.2} dB at {} b/s", f64::from(bits) / 1.2);
         }
     }
 }

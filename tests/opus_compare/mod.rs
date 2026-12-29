@@ -2,7 +2,7 @@
 //!
 //! RFC 6716 §6 defines decoder compliance as reproducing the reference
 //! decoder's final range state on every packet *and* producing output that
-//! is "within the thresholds specified by the opus_compare.c tool" against
+//! is "within the thresholds specified by the `opus_compare.c` tool" against
 //! the reference output of each test vector, at every output rate and
 //! channel count supported. §6.1 describes the result — a quality of 100
 //! for identical output, 0 at the pass threshold, calibrated to additive
@@ -136,7 +136,7 @@ pub fn reference_spectrum(reference: &[f32], channels: usize) -> Spectrum {
     let x: Vec<f32> = if channels == 1 {
         reference
             .chunks_exact(2)
-            .map(|c| 0.5 * (c[0] + c[1]))
+            .map(|c| f32::midpoint(c[0], c[1]))
             .collect()
     } else {
         reference.to_vec()

@@ -1,4 +1,4 @@
-//! The CELT decoder (CELT_SPEC §1, §9–§11; RFC 6716 §4.3): frame-level
+//! The CELT decoder (`CELT_SPEC` §1, §9–§11; RFC 6716 §4.3): frame-level
 //! symbol order, anti-collapse, synthesis (energy to amplitude,
 //! denormalisation, inverse MDCT with overlap-add, post-filter,
 //! de-emphasis) and the decoder state, plus packet loss concealment
@@ -9,15 +9,18 @@ use super::bands::{self, CollapseMasks, FrameBands, SPREAD_NORMAL};
 use super::energy::{self, BandEnergies};
 use super::mode::mode;
 use super::rate::{self, EncoderChoices};
-use super::tables::*;
+use super::tables::{
+    BITRES, COMB_FILTER_GAINS, E_MEANS, EBANDS, NB_EBANDS, OVERLAP, PRED_COEF, PREEMPH_COEF,
+    SPREAD_ICDF, TAPSET_ICDF, TRIM_ICDF,
+};
 use crate::range::RangeDecoder;
 
 /// Samples of post-filtered output kept per channel: the longest
-/// post-filter period plus its taps, plus a 20 ms frame (CELT_SPEC §11.1),
+/// post-filter period plus its taps, plus a 20 ms frame (`CELT_SPEC` §11.1),
 /// with room for the concealment's pitch search.
 const HISTORY: usize = 2048;
 
-/// Shortest post-filter period (CELT_SPEC §10.5).
+/// Shortest post-filter period (`CELT_SPEC` §10.5).
 const MIN_PERIOD: usize = 15;
 
 /// Concealment: lag range of the pitch search, in 48 kHz samples.
@@ -26,7 +29,7 @@ const PLC_MAX_LAG: usize = 720;
 /// Concealment: length of the segment the pitch search matches.
 const PLC_WINDOW: usize = 480;
 
-/// Post-filter parameters (CELT_SPEC §10.5).
+/// Post-filter parameters (`CELT_SPEC` §10.5).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct PostFilter {
     period: usize,
@@ -34,7 +37,7 @@ struct PostFilter {
     tapset: usize,
 }
 
-/// A CELT decoder (CELT_SPEC §11).
+/// A CELT decoder (`CELT_SPEC` §11).
 pub struct CeltDecoder {
     /// Output channels (CC).
     channels: usize,
@@ -86,7 +89,7 @@ impl CeltDecoder {
         }
     }
 
-    /// Back to the initial state (CELT_SPEC §11.1); the phase-inversion
+    /// Back to the initial state (`CELT_SPEC` §11.1); the phase-inversion
     /// setting is kept.
     pub fn reset(&mut self) {
         let disable_inv = self.disable_inv;
@@ -95,7 +98,7 @@ impl CeltDecoder {
     }
 
     /// Decodes one frame of `n48` samples at 48 kHz from `ec`, coded with
-    /// `c` channels over bands `start..end` (CELT_SPEC §1), writing (or
+    /// `c` channels over bands `start..end` (`CELT_SPEC` §1), writing (or
     /// with `accumulate`, adding) `n48 / downsample` interleaved samples per
     /// output channel to `out`.
     pub fn decode(
@@ -126,10 +129,8 @@ impl CeltDecoder {
         let tell = ec.tell();
         let silence = if tell >= total_bits {
             true
-        } else if tell == 1 {
-            ec.bit_logp(15)
         } else {
-            false
+            tell == 1 && ec.bit_logp(15)
         };
         if silence {
             ec.add_bits(total_bits - ec.tell());
@@ -298,7 +299,13 @@ impl CeltDecoder {
         if c == 1 {
             self.old_band_e[1] = self.old_band_e[0];
         }
-        if !transient {
+        if transient {
+            for ch in 0..2 {
+                for i in 0..NB_EBANDS {
+                    self.old_log_e[ch][i] = self.old_log_e[ch][i].min(self.old_band_e[ch][i]);
+                }
+            }
+        } else {
             self.old_log_e2 = self.old_log_e;
             self.old_log_e = self.old_band_e;
             for ch in 0..2 {
@@ -306,12 +313,6 @@ impl CeltDecoder {
                     self.background_log_e[ch][i] = (self.background_log_e[ch][i]
                         + m as f32 * 0.001)
                         .min(self.old_band_e[ch][i]);
-                }
-            }
-        } else {
-            for ch in 0..2 {
-                for i in 0..NB_EBANDS {
-                    self.old_log_e[ch][i] = self.old_log_e[ch][i].min(self.old_band_e[ch][i]);
                 }
             }
         }
@@ -328,7 +329,7 @@ impl CeltDecoder {
         self.last_end = end;
     }
 
-    /// Anti-collapse (CELT_SPEC §9): noise in the short blocks of
+    /// Anti-collapse (`CELT_SPEC` §9): noise in the short blocks of
     /// transient bands that received no pulses.
     fn anti_collapse(
         &self,
@@ -377,7 +378,7 @@ impl CeltDecoder {
         }
     }
 
-    /// From coded-channel spectra to output samples (CELT_SPEC §10.3–§10.6):
+    /// From coded-channel spectra to output samples (`CELT_SPEC` §10.3–§10.6):
     /// channel mapping, inverse MDCT with overlap-add, post-filter,
     /// de-emphasis and decimation. Updates the post-filter state.
     fn synthesize(
@@ -442,7 +443,7 @@ impl CeltDecoder {
     }
 
     /// Packet loss concealment for one frame of `n48` samples (RFC 6716
-    /// §4.4; CELT_SPEC §11.4 describes what later frames depend on). Our
+    /// §4.4; `CELT_SPEC` §11.4 describes what later frames depend on). Our
     /// own design: after a good CELT-only frame the output is continued
     /// periodically at the pitch found in the history, fading frame by
     /// frame, and fed through the regular synthesis (forward MDCT of the
@@ -574,7 +575,7 @@ impl CeltDecoder {
     }
 }
 
-/// LM of a frame of `n` samples at 48 kHz (CELT_SPEC §1.1).
+/// LM of a frame of `n` samples at 48 kHz (`CELT_SPEC` §1.1).
 fn lm_of(n: usize) -> usize {
     match n {
         120 => 0,
@@ -584,7 +585,7 @@ fn lm_of(n: usize) -> usize {
     }
 }
 
-/// The post-filter comb of CELT_SPEC §10.5, in place on `len` samples of
+/// The post-filter comb of `CELT_SPEC` §10.5, in place on `len` samples of
 /// `h` from `base`, cross-fading over the first `ov` samples from `from`
 /// to `to`.
 fn comb_filter(

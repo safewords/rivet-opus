@@ -1,30 +1,30 @@
 //! Constants and data tables of the CELT layer (the 48 kHz mode of RFC 6716
 //! §4.3). The arrays below are data copied from the output of
 //! `tools/appendix_a_tables.py` (RFC 6716 Appendix A read as data); the
-//! tables that CELT_SPEC derives (pulse cache, caps, `LOG2_FRAC_TABLE`,
+//! tables that `CELT_SPEC` derives (pulse cache, caps, `LOG2_FRAC_TABLE`,
 //! `logN`, interleaving orders, `exp2_table8`) are computed in
 //! [`super::mode`] instead.
 
-/// The overlap of the low-overlap window: 2.5 ms at 48 kHz (CELT_SPEC §10.4).
+/// The overlap of the low-overlap window: 2.5 ms at 48 kHz (`CELT_SPEC` §10.4).
 pub const OVERLAP: usize = 120;
 
-/// Number of energy bands (CELT_SPEC conventions; RFC 6716 Table 55).
+/// Number of energy bands (`CELT_SPEC` conventions; RFC 6716 Table 55).
 pub const NB_EBANDS: usize = 21;
 
-/// Allocation quantities are in 1/2^BITRES bit (CELT_SPEC conventions).
+/// Allocation quantities are in 1/2^BITRES bit (`CELT_SPEC` conventions).
 pub const BITRES: i32 = 3;
 
-/// Most fine-energy bits per band and channel (CELT_SPEC §3.2, §13).
+/// Most fine-energy bits per band and channel (`CELT_SPEC` §3.2, §13).
 pub const MAX_FINE_BITS: i32 = 8;
 
-/// The fine-energy offset of the allocation split (CELT_SPEC §6.9).
+/// The fine-energy offset of the allocation split (`CELT_SPEC` §6.9).
 pub const FINE_OFFSET: i32 = 21;
 
-/// Theta resolution offsets (CELT_SPEC §8.2.4).
+/// Theta resolution offsets (`CELT_SPEC` §8.2.4).
 pub const QTHETA_OFFSET: i32 = 4;
 pub const QTHETA_OFFSET_TWOPHASE: i32 = 16;
 
-/// Largest pseudo-pulse index of the pulse cache (CELT_SPEC §7.2).
+/// Largest pseudo-pulse index of the pulse cache (`CELT_SPEC` §7.2).
 pub const MAX_PSEUDO: usize = 40;
 
 /// Band edges at LM = 0 (`EBAND5MS` as `usize`).
@@ -39,18 +39,18 @@ pub const EBANDS: [usize; NB_EBANDS + 1] = {
 };
 
 /// The pre-emphasis / de-emphasis coefficient (RFC 6716 §4.3.7.2,
-/// CELT_SPEC §10.6; `PREEMPH[0]`).
+/// `CELT_SPEC` §10.6; `PREEMPH[0]`).
 pub const PREEMPH_COEF: f32 = PREEMPH[0];
 
-/// RFC 6716 Appendix A celt/static_modes_float.h, `mode48000_960_120.preemph`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A `celt/static_modes_float.h`, `mode48000_960_120.preemph`, extracted by `tools/appendix_a_tables.py`.
 pub const PREEMPH: [f32; 4] = [0.8500061, 0.0, 1.0, 1.0];
 
-/// RFC 6716 Appendix A celt/modes.c, `eband5ms`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A celt/modes.c, `eband5ms`, extracted by `tools/appendix_a_tables.py`.
 pub const EBAND5MS: [i16; 22] = [
     0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 34, 40, 48, 60, 78, 100,
 ];
 
-/// RFC 6716 Appendix A celt/modes.c, `band_allocation`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A celt/modes.c, `band_allocation`, extracted by `tools/appendix_a_tables.py`.
 pub const BAND_ALLOCATION: [[u8; 21]; 11] = [
     [
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -89,7 +89,7 @@ pub const BAND_ALLOCATION: [[u8; 21]; 11] = [
     ],
 ];
 
-/// RFC 6716 Appendix A celt/quant_bands.c, `eMeans`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A `celt/quant_bands.c`, `eMeans`, extracted by `tools/appendix_a_tables.py`.
 #[rustfmt::skip]
 pub const E_MEANS: [f32; 25] = [
     6.4375, 6.25, 5.75, 5.3125, 5.0625, 4.8125,
@@ -99,16 +99,16 @@ pub const E_MEANS: [f32; 25] = [
     3.75,
 ];
 
-/// RFC 6716 Appendix A celt/quant_bands.c, `pred_coef`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A `celt/quant_bands.c`, `pred_coef`, extracted by `tools/appendix_a_tables.py`.
 pub const PRED_COEF: [f32; 4] = [0.8984375, 0.796875, 0.6484375, 0.5];
 
-/// RFC 6716 Appendix A celt/quant_bands.c, `beta_coef`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A `celt/quant_bands.c`, `beta_coef`, extracted by `tools/appendix_a_tables.py`.
 pub const BETA_COEF: [f32; 4] = [0.9200134, 0.6799927, 0.36999512, 0.2000122];
 
-/// RFC 6716 Appendix A celt/quant_bands.c, `beta_intra`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A `celt/quant_bands.c`, `beta_intra`, extracted by `tools/appendix_a_tables.py`.
 pub const BETA_INTRA: f32 = 0.1499939;
 
-/// RFC 6716 Appendix A celt/quant_bands.c, `e_prob_model`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A `celt/quant_bands.c`, `e_prob_model`, extracted by `tools/appendix_a_tables.py`.
 pub const E_PROB_MODEL: [[[u8; 42]; 2]; 4] = [
     [
         [
@@ -160,19 +160,19 @@ pub const E_PROB_MODEL: [[[u8; 42]; 2]; 4] = [
     ],
 ];
 
-/// RFC 6716 Appendix A celt/quant_bands.c, `small_energy_icdf`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A `celt/quant_bands.c`, `small_energy_icdf`, extracted by `tools/appendix_a_tables.py`.
 pub const SMALL_ENERGY_ICDF: [u8; 3] = [2, 1, 0];
 
-/// RFC 6716 Appendix A celt/celt.c, `trim_icdf`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A celt/celt.c, `trim_icdf`, extracted by `tools/appendix_a_tables.py`.
 pub const TRIM_ICDF: [u8; 11] = [126, 124, 119, 109, 87, 41, 19, 9, 4, 2, 0];
 
-/// RFC 6716 Appendix A celt/celt.c, `spread_icdf`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A celt/celt.c, `spread_icdf`, extracted by `tools/appendix_a_tables.py`.
 pub const SPREAD_ICDF: [u8; 4] = [25, 23, 2, 0];
 
-/// RFC 6716 Appendix A celt/celt.c, `tapset_icdf`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A celt/celt.c, `tapset_icdf`, extracted by `tools/appendix_a_tables.py`.
 pub const TAPSET_ICDF: [u8; 3] = [2, 1, 0];
 
-/// RFC 6716 Appendix A celt/celt.c, `tf_select_table`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A celt/celt.c, `tf_select_table`, extracted by `tools/appendix_a_tables.py`.
 pub const TF_SELECT_TABLE: [[i8; 8]; 4] = [
     [0, -1, 0, -1, 0, -1, 0, -1],
     [0, -1, 0, -2, 1, 0, 1, -1],
@@ -180,17 +180,17 @@ pub const TF_SELECT_TABLE: [[i8; 8]; 4] = [
     [0, -2, 0, -3, 3, 0, 1, -1],
 ];
 
-/// RFC 6716 Appendix A celt/celt.c, `gains`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A celt/celt.c, `gains`, extracted by `tools/appendix_a_tables.py`.
 pub const COMB_FILTER_GAINS: [[f32; 3]; 3] = [
     [0.30664062, 0.21704102, 0.12963867],
     [0.4638672, 0.2680664, 0.0],
     [0.7998047, 0.100097656, 0.0],
 ];
 
-/// RFC 6716 Appendix A celt/vq.c, `SPREAD_FACTOR`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A celt/vq.c, `SPREAD_FACTOR`, extracted by `tools/appendix_a_tables.py`.
 pub const SPREAD_FACTOR: [i32; 3] = [15, 10, 5];
 
-/// RFC 6716 Appendix A celt/static_modes_float.h, `window120`, extracted by tools/appendix_a_tables.py.
+/// RFC 6716 Appendix A `celt/static_modes_float.h`, `window120`, extracted by `tools/appendix_a_tables.py`.
 #[rustfmt::skip]
 pub const WINDOW120: [f32; 120] = [
     6.7286965e-5, 0.00060551346, 0.001681597, 0.0032947962, 0.0054439944, 0.008127692,

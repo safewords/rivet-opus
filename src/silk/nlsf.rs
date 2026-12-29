@@ -3,7 +3,12 @@
 //! SHOULD match exactly (the encoder uses the same code so that its
 //! prediction tracks the decoder's).
 
-use super::tables::*;
+use super::tables::{
+    COS_Q12, LSF_ORDER_NB, LSF_ORDER_WB, NLSF_CB1_NB_Q8, NLSF_CB1_WB_Q8, NLSF_MIN_SPACING_NB,
+    NLSF_MIN_SPACING_WB, NLSF_PRED_NB_Q8, NLSF_PRED_NB_SELECT, NLSF_PRED_WB_Q8,
+    NLSF_PRED_WB_SELECT, NLSF_STAGE2_NB_ICDF, NLSF_STAGE2_NB_SELECT, NLSF_STAGE2_WB_ICDF,
+    NLSF_STAGE2_WB_SELECT,
+};
 use crate::range::ilog;
 
 /// Whether a bandwidth uses the order-16 (WB) tables.
@@ -139,7 +144,7 @@ pub fn stabilize(nlsf: &mut [i32], wb: bool) {
 }
 
 /// `a[k] = (a[k] * sc[k]) >> 16` with `sc[k+1] = (sc[0] sc[k] + 32768) >> 16`
-/// (silk_bwexpander_32 of §4.2.7.5.7).
+/// (`silk_bwexpander_32` of §4.2.7.5.7).
 pub fn bwexpand32(a: &mut [i64], sc0: i64) {
     let mut chirp = sc0;
     let d = a.len();
@@ -264,7 +269,7 @@ pub fn nlsf_to_lpc(nlsf: &[i32], wb: bool) -> Vec<i32> {
         }
     }
     if saturate {
-        for v in a32.iter_mut() {
+        for v in &mut a32 {
             *v = (((*v + 16) >> 5).clamp(-32768, 32767)) << 5;
         }
     }
@@ -290,6 +295,7 @@ pub fn interpolate(n0: &[i32], n2: &[i32], w_q2: i32, d: usize) -> [i32; 16] {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tables::*;
     use super::*;
 
     /// The stage-1 codebook vectors are increasing and inside (0, 256), and

@@ -1,4 +1,4 @@
-//! The derived tables of the CELT mode: everything CELT_SPEC gives a
+//! The derived tables of the CELT mode: everything `CELT_SPEC` gives a
 //! construction for is computed here once (pulse cache §7.2, caps §7.3,
 //! `log2_frac` §7.1 and the tables built on it, the interleaving orders
 //! §8.2.2, `exp2_table8` §8.2.4). The unit tests check each construction
@@ -12,27 +12,27 @@ use crate::range::ilog;
 
 /// The derived tables of the 48 kHz CELT mode.
 pub(crate) struct Mode {
-    /// The rising half of the low-overlap window (CELT_SPEC §10.4).
+    /// The rising half of the low-overlap window (`CELT_SPEC` §10.4).
     pub window: Vec<f32>,
-    /// `LOG2_FRAC_TABLE[i] = log2_frac(i + 1, 3)` (CELT_SPEC §6.2).
+    /// `LOG2_FRAC_TABLE[i] = log2_frac(i + 1, 3)` (`CELT_SPEC` §6.2).
     pub log2_frac_table: [i32; 24],
-    /// `logN[j] = log2_frac(width_j, 3)` (CELT_SPEC §6.9).
+    /// `logN[j] = log2_frac(width_j, 3)` (`CELT_SPEC` §6.9).
     pub log_n: [i32; NB_EBANDS],
     /// Offsets of the pulse-cache entries, by row `LM + 1` and band
-    /// (−1: no entry) (CELT_SPEC §7.2).
+    /// (−1: no entry) (`CELT_SPEC` §7.2).
     pub cache_index: [[i32; NB_EBANDS]; 5],
     /// The pulse-cache entries: `Kmax`, then the cost of each pseudo-pulse
-    /// count (CELT_SPEC §7.2).
+    /// count (`CELT_SPEC` §7.2).
     pub cache_bits: Vec<u8>,
-    /// The band caps by row `2·LM + C − 1` (CELT_SPEC §7.3).
+    /// The band caps by row `2·LM + C − 1` (`CELT_SPEC` §7.3).
     pub cache_caps: [[i32; NB_EBANDS]; 8],
     /// The Hadamard ("sequency") block orders for strides 2, 4, 8 and 16
-    /// concatenated (CELT_SPEC §8.2.2).
+    /// concatenated (`CELT_SPEC` §8.2.2).
     pub ordery: [usize; 30],
-    /// Collapse-mask bit maps of the TF recombination (CELT_SPEC §8.2.2).
+    /// Collapse-mask bit maps of the TF recombination (`CELT_SPEC` §8.2.2).
     pub bit_interleave: [u32; 16],
     pub bit_deinterleave: [u32; 16],
-    /// `⌊16384·2^(k/8)⌋` (CELT_SPEC §8.2.4).
+    /// `⌊16384·2^(k/8)⌋` (`CELT_SPEC` §8.2.4).
     pub exp2_table8: [i32; 8],
 }
 
@@ -42,11 +42,11 @@ pub(crate) fn mode() -> &'static Mode {
     MODE.get_or_init(Mode::build)
 }
 
-/// The conservative fixed-point log2 of CELT_SPEC §7.1: `frac` fractional
+/// The conservative fixed-point log2 of `CELT_SPEC` §7.1: `frac` fractional
 /// bits, never below the true value. `val > 0`.
 pub(crate) fn log2_frac(val: u32, frac: u32) -> i32 {
     let l = ilog(val);
-    if val & (val - 1) == 0 {
+    if val.is_power_of_two() {
         return (l - 1) << frac;
     }
     // Normalise to 16 fractional bits, rounding up.
@@ -66,7 +66,7 @@ pub(crate) fn log2_frac(val: u32, frac: u32) -> i32 {
     r + i32::from(v > 0x8000)
 }
 
-/// The pulse count of pseudo-pulse index `q` (CELT_SPEC §7.2).
+/// The pulse count of pseudo-pulse index `q` (`CELT_SPEC` §7.2).
 pub(crate) fn get_pulses(q: usize) -> usize {
     if q < 8 {
         q
@@ -105,7 +105,8 @@ impl Mode {
         let mut bit_interleave = [0u32; 16];
         let mut bit_deinterleave = [0u32; 16];
         for x in 0..16u32 {
-            bit_interleave[x as usize] = u32::from(x & 3 != 0) | (u32::from(x & 12 != 0) << 1);
+            bit_interleave[x as usize] =
+                u32::from(x & 0b0011 != 0) | (u32::from(x & 0b1100 != 0) << 1);
             bit_deinterleave[x as usize] = (0..4)
                 .filter(|k| x >> k & 1 != 0)
                 .map(|k| 3 << (2 * k))
@@ -130,7 +131,7 @@ impl Mode {
     }
 
     /// The pulse-cache entry of band `band` at `lm` (−1 ..= 3), `entry[0]`
-    /// being `Kmax` (CELT_SPEC §7.2).
+    /// being `Kmax` (`CELT_SPEC` §7.2).
     pub fn cache(&self, band: usize, lm: i32) -> &[u8] {
         let o = self.cache_index[(lm + 1) as usize][band];
         debug_assert!(o >= 0);
@@ -149,7 +150,7 @@ fn inverse_gray(mut x: u32) -> u32 {
     r
 }
 
-/// The pulse cache of CELT_SPEC §7.2: one entry per distinct band size.
+/// The pulse cache of `CELT_SPEC` §7.2: one entry per distinct band size.
 fn build_cache() -> ([[i32; NB_EBANDS]; 5], Vec<u8>) {
     let mut index = [[-1i32; NB_EBANDS]; 5];
     let mut bits = Vec::new();
@@ -181,7 +182,7 @@ fn build_cache() -> ([[i32; NB_EBANDS]; 5], Vec<u8>) {
     (index, bits)
 }
 
-/// The caps of CELT_SPEC §7.3: the most eighth bits a band can use at each
+/// The caps of `CELT_SPEC` §7.3: the most eighth bits a band can use at each
 /// LM and channel count, in the byte form the allocation reads.
 fn build_caps(
     index: &[[i32; NB_EBANDS]; 5],
@@ -245,37 +246,37 @@ mod tests {
     use crate::celt::tables::{BETA_COEF, BETA_INTRA, E_MEANS, PRED_COEF};
 
     /// The data RFC 6716 Appendix A holds for the derived tables, as printed
-    /// by tools/appendix_a_tables.py, to check the derivations against.
+    /// by `tools/appendix_a_tables.py`, to check the derivations against.
     mod extracted {
-        /// RFC 6716 Appendix A celt/rate.c, `LOG2_FRAC_TABLE`, extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A celt/rate.c, `LOG2_FRAC_TABLE`, extracted by `tools/appendix_a_tables.py`.
         pub const LOG2_FRAC_TABLE: [u8; 24] = [
             0, 8, 13, 16, 19, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 32, 33, 34, 34, 35, 36, 36,
             37, 37,
         ];
 
-        /// RFC 6716 Appendix A celt/bands.c, `ordery_table`, extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A celt/bands.c, `ordery_table`, extracted by `tools/appendix_a_tables.py`.
         pub const ORDERY_TABLE: [i32; 30] = [
             1, 0, 3, 0, 2, 1, 7, 0, 4, 3, 6, 1, 5, 2, 15, 0, 8, 7, 12, 3, 11, 4, 14, 1, 9, 6, 13,
             2, 10, 5,
         ];
 
-        /// RFC 6716 Appendix A celt/bands.c, `bit_interleave_table`, extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A celt/bands.c, `bit_interleave_table`, extracted by `tools/appendix_a_tables.py`.
         pub const BIT_INTERLEAVE_TABLE: [u8; 16] = [0, 1, 1, 1, 2, 3, 3, 3, 2, 3, 3, 3, 2, 3, 3, 3];
 
-        /// RFC 6716 Appendix A celt/bands.c, `bit_deinterleave_table`, extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A celt/bands.c, `bit_deinterleave_table`, extracted by `tools/appendix_a_tables.py`.
         pub const BIT_DEINTERLEAVE_TABLE: [u8; 16] = [
             0, 3, 12, 15, 48, 51, 60, 63, 192, 195, 204, 207, 240, 243, 252, 255,
         ];
 
-        /// RFC 6716 Appendix A celt/bands.c, `exp2_table8`, extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A celt/bands.c, `exp2_table8`, extracted by `tools/appendix_a_tables.py`.
         pub const EXP2_TABLE8: [i16; 8] = [16384, 17866, 19483, 21247, 23170, 25267, 27554, 30048];
 
-        /// RFC 6716 Appendix A celt/static_modes_float.h, `logN400`, extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A `celt/static_modes_float.h`, `logN400`, extracted by `tools/appendix_a_tables.py`.
         pub const LOGN400: [i16; 21] = [
             0, 0, 0, 0, 0, 0, 0, 0, 8, 8, 8, 8, 16, 16, 16, 21, 21, 24, 29, 34, 36,
         ];
 
-        /// RFC 6716 Appendix A celt/static_modes_float.h, `cache_index50`, extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A `celt/static_modes_float.h`, `cache_index50`, extracted by `tools/appendix_a_tables.py`.
         pub const CACHE_INDEX50: [[i16; 21]; 5] = [
             [
                 -1, -1, -1, -1, -1, -1, -1, -1, 0, 0, 0, 0, 41, 41, 41, 82, 82, 123, 164, 200, 222,
@@ -297,7 +298,7 @@ mod tests {
             ],
         ];
 
-        /// RFC 6716 Appendix A celt/static_modes_float.h, `cache_bits50`, extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A `celt/static_modes_float.h`, `cache_bits50`, extracted by `tools/appendix_a_tables.py`.
         #[rustfmt::skip]
         pub const CACHE_BITS50: [u8; 392] = [
             40, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
@@ -335,7 +336,7 @@ mod tests {
             122, 175, 224, 4, 67, 127, 182, 234,
         ];
 
-        /// RFC 6716 Appendix A celt/static_modes_float.h, `cache_caps50`, extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A `celt/static_modes_float.h`, `cache_caps50`, extracted by `tools/appendix_a_tables.py`.
         pub const CACHE_CAPS50: [[u8; 21]; 8] = [
             [
                 224, 224, 224, 224, 224, 224, 224, 224, 160, 160, 160, 160, 185, 185, 185, 178,
@@ -371,19 +372,19 @@ mod tests {
             ],
         ];
 
-        /// RFC 6716 Appendix A celt/quant_bands.c, `eMeans` (FIXED_POINT branch), extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A `celt/quant_bands.c`, `eMeans` (`FIXED_POINT` branch), extracted by `tools/appendix_a_tables.py`.
         pub const E_MEANS_Q4: [i8; 25] = [
             103, 100, 92, 85, 81, 77, 72, 70, 78, 75, 73, 71, 78, 74, 69, 72, 70, 74, 76, 71, 60,
             60, 60, 60, 60,
         ];
 
-        /// RFC 6716 Appendix A celt/quant_bands.c, `pred_coef` (FIXED_POINT branch), extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A `celt/quant_bands.c`, `pred_coef` (`FIXED_POINT` branch), extracted by `tools/appendix_a_tables.py`.
         pub const PRED_COEF_Q15: [i16; 4] = [29440, 26112, 21248, 16384];
 
-        /// RFC 6716 Appendix A celt/quant_bands.c, `beta_coef` (FIXED_POINT branch), extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A `celt/quant_bands.c`, `beta_coef` (`FIXED_POINT` branch), extracted by `tools/appendix_a_tables.py`.
         pub const BETA_COEF_Q15: [i16; 4] = [30147, 22282, 12124, 6554];
 
-        /// RFC 6716 Appendix A celt/quant_bands.c, `beta_intra` (FIXED_POINT branch), extracted by tools/appendix_a_tables.py.
+        /// RFC 6716 Appendix A `celt/quant_bands.c`, `beta_intra` (`FIXED_POINT` branch), extracted by `tools/appendix_a_tables.py`.
         pub const BETA_INTRA_Q15: i16 = 4915;
     }
 
@@ -462,7 +463,7 @@ mod tests {
     }
 
     /// The float coefficient tables are their fixed-point forms scaled
-    /// exactly (CELT_SPEC §2.3, §10.1).
+    /// exactly (`CELT_SPEC` §2.3, §10.1).
     #[test]
     fn float_tables_are_scaled_fixed_point() {
         for i in 0..25 {
@@ -482,21 +483,21 @@ mod tests {
     }
 
     /// The window table is the RFC 6716 §4.3.7 formula to within one float
-    /// ulp (CELT_SPEC §10.4 notes five entries one ulp off its rounding).
+    /// ulp (`CELT_SPEC` §10.4 notes five entries one ulp off its rounding).
     #[test]
     fn window_is_the_rfc_formula() {
         let mut off = 0;
         for (i, &w) in WINDOW120.iter().enumerate() {
             let s = (std::f64::consts::FRAC_PI_2 * (i as f64 + 0.5) / 120.0).sin();
             let f = (std::f64::consts::FRAC_PI_2 * s * s).sin() as f32;
-            let ulps = (f.to_bits() as i64 - w.to_bits() as i64).abs();
+            let ulps = (i64::from(f.to_bits()) - i64::from(w.to_bits())).abs();
             assert!(ulps <= 1, "window[{i}]: {w} vs {f}");
             off += usize::from(ulps != 0);
         }
         assert!(off <= 5);
     }
 
-    /// log2_frac never undershoots the true log2 and is within 1/8 bit
+    /// `log2_frac` never undershoots the true log2 and is within 1/8 bit
     /// above it.
     #[test]
     fn log2_frac_is_conservative() {

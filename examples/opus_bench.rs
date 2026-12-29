@@ -31,7 +31,7 @@ fn best<F: FnMut()>(passes: usize, mut f: F) -> f64 {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let dir = Path::new(args.get(1).map(String::as_str).unwrap_or("tests/vectors"));
+    let dir = Path::new(args.get(1).map_or("tests/vectors", String::as_str));
     let passes: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(5);
     // Optional: only the encode modes whose name contains this.
     let only = args.get(3).cloned().unwrap_or_default();

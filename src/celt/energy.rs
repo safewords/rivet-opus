@@ -1,6 +1,6 @@
 //! Band energies: the Laplace-coded coarse energy with its time/frequency
 //! predictor, the fine energy bits and the final fine bits
-//! (CELT_SPEC §2, §3; RFC 6716 §4.3.2, §5.3.2).
+//! (`CELT_SPEC` §2, §3; RFC 6716 §4.3.2, §5.3.2).
 //!
 //! Each procedure serves both sides through [`Coder`]: the decoder reads
 //! the values, the encoder chooses them from its target energies and
@@ -15,23 +15,23 @@ use crate::range::Coder;
 /// Per-channel band energies.
 pub(crate) type BandEnergies = [[f32; NB_EBANDS]; 2];
 
-/// Smallest probability of a Laplace value (CELT_SPEC §2.1).
+/// Smallest probability of a Laplace value (`CELT_SPEC` §2.1).
 const LAPLACE_MINP: u32 = 1;
 /// Values guaranteed the minimum probability in the tail.
 const LAPLACE_NMIN: u32 = 16;
 
 /// Probability of the first nonzero magnitude, from the probability of 0
-/// (CELT_SPEC §2.1 step 2.1).
+/// (`CELT_SPEC` §2.1 step 2.1).
 fn laplace_first(fs0: u32, decay: u32) -> u32 {
     (((32768 - 2 * LAPLACE_NMIN * LAPLACE_MINP - fs0) * (16384 - decay)) >> 15) + LAPLACE_MINP
 }
 
-/// Probability of the next magnitude (CELT_SPEC §2.1 step 2.2).
+/// Probability of the next magnitude (`CELT_SPEC` §2.1 step 2.2).
 fn laplace_next(fs: u32, decay: u32) -> u32 {
     (((2 * fs - 2 * LAPLACE_MINP) * decay) >> 15) + LAPLACE_MINP
 }
 
-/// The Laplace-like symbol of CELT_SPEC §2.1, `fs0` being the probability
+/// The Laplace-like symbol of `CELT_SPEC` §2.1, `fs0` being the probability
 /// of 0 in 1/32768 and `decay` the Q14 ratio of successive magnitudes.
 /// The encoder codes `val` clamped to what the distribution can represent
 /// and returns the coded value; the decoder returns the decoded one.
@@ -99,7 +99,7 @@ fn laplace_interval(val: i32, fs0: u32, decay: u32) -> (u32, u32, i32) {
     }
 }
 
-/// Coarse energy (CELT_SPEC §2.3; RFC 6716 §4.3.2.1, §5.3.2): for bands
+/// Coarse energy (`CELT_SPEC` §2.3; RFC 6716 §4.3.2.1, §5.3.2): for bands
 /// `start..end` and the `c` coded channels, the integer residual of the
 /// time/frequency prediction. `old` holds the previous frame's energies on
 /// entry and the coarse energies on return. The encoder quantizes
@@ -196,7 +196,7 @@ pub(crate) fn tell<C: Coder>(ec: &C) -> i32 {
     (ec.tell_frac() + 7) >> 3
 }
 
-/// Fine energy (CELT_SPEC §3.1; RFC 6716 §4.3.2.2): `fine_quant[i]` raw
+/// Fine energy (`CELT_SPEC` §3.1; RFC 6716 §4.3.2.2): `fine_quant[i]` raw
 /// bits per channel refine each band. The encoder codes the remaining
 /// error `err` and reduces it.
 pub(crate) fn code_fine<C: Coder>(
@@ -228,7 +228,7 @@ pub(crate) fn code_fine<C: Coder>(
     }
 }
 
-/// The final fine bits (CELT_SPEC §3.2; RFC 6716 §4.3.2.2): the bits left
+/// The final fine bits (`CELT_SPEC` §3.2; RFC 6716 §4.3.2.2): the bits left
 /// at the end of the frame give one more bit per channel to the bands with
 /// fewer than eight fine bits, priority 0 first.
 pub(crate) fn code_final<C: Coder>(

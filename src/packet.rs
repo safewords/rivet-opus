@@ -32,6 +32,7 @@ pub enum Bandwidth {
 
 impl Bandwidth {
     /// The audio bandwidth in Hz.
+    #[must_use]
     pub fn hz(self) -> u32 {
         match self {
             Bandwidth::Narrow => 4000,
@@ -66,6 +67,7 @@ pub struct Toc {
 
 impl Toc {
     /// Splits a TOC byte.
+    #[must_use]
     pub fn from_byte(b: u8) -> Self {
         Self {
             config: b >> 3,
@@ -75,12 +77,14 @@ impl Toc {
     }
 
     /// The TOC byte.
+    #[must_use]
     pub fn to_byte(self) -> u8 {
         (self.config << 3) | (u8::from(self.stereo) << 2) | (self.code & 3)
     }
 
     /// The configuration number for a mode, bandwidth and frame size (in
     /// 48 kHz samples), if Table 2 has one.
+    #[must_use]
     pub fn config_for(mode: Mode, bw: Bandwidth, frame_size: usize) -> Option<u8> {
         let size_index = |sizes: [usize; 4]| sizes.iter().position(|&s| s == frame_size);
         match mode {
@@ -115,6 +119,7 @@ impl Toc {
     }
 
     /// The operating mode.
+    #[must_use]
     pub fn mode(self) -> Mode {
         match self.config {
             0..=11 => Mode::Silk,
@@ -124,6 +129,11 @@ impl Toc {
     }
 
     /// The audio bandwidth.
+    #[must_use]
+    #[allow(
+        clippy::match_same_arms,
+        reason = "one arm per row of RFC 6716 Table 2"
+    )]
     pub fn bandwidth(self) -> Bandwidth {
         match self.config {
             0..=3 => Bandwidth::Narrow,
@@ -139,6 +149,7 @@ impl Toc {
     }
 
     /// The duration of one frame in samples at 48 kHz.
+    #[must_use]
     pub fn frame_size(self) -> usize {
         match self.config {
             0..=11 => [480, 960, 1920, 2880][usize::from(self.config & 3)],
@@ -148,6 +159,7 @@ impl Toc {
     }
 
     /// The number of channels the packet codes.
+    #[must_use]
     pub fn channels(self) -> usize {
         if self.stereo { 2 } else { 1 }
     }
@@ -167,6 +179,7 @@ pub struct Packet<'a> {
 
 impl Packet<'_> {
     /// Samples per channel at 48 kHz the packet decodes to.
+    #[must_use]
     pub fn samples(&self) -> usize {
         self.frames.len() * self.toc.frame_size()
     }
@@ -186,6 +199,11 @@ fn frame_length(data: &[u8]) -> Result<(usize, usize)> {
 pub const MAX_FRAME_BYTES: usize = 1275;
 
 /// Parses a packet (RFC 6716 §3.2), enforcing \[R1\]–\[R7\].
+///
+/// # Errors
+///
+/// [`Error::InvalidPacket`](crate::Error::InvalidPacket), naming the rule, when
+/// the packet breaks one.
 pub fn parse(data: &[u8]) -> Result<Packet<'_>> {
     let Some((&first, mut rest)) = data.split_first() else {
         return Err(invalid("empty packet [R1]"));
@@ -307,6 +325,11 @@ pub fn parse(data: &[u8]) -> Result<Packet<'_>> {
 
 /// Parses a self-delimited packet (RFC 6716 Appendix B) at the start of
 /// `data`; returns it and the number of bytes it occupies.
+///
+/// # Errors
+///
+/// [`Error::InvalidPacket`](crate::Error::InvalidPacket) when `data` ends
+/// inside the packet or the packet breaks a framing rule.
 pub fn parse_self_delimited(data: &[u8]) -> Result<(Packet<'_>, usize)> {
     let Some((&first, rest)) = data.split_first() else {
         return Err(invalid("empty packet [R1]"));
@@ -403,6 +426,10 @@ pub fn parse_self_delimited(data: &[u8]) -> Result<(Packet<'_>, usize)> {
 
 /// Rewrites a regular packet in the self-delimited framing of RFC 6716
 /// Appendix B (for every stream of a multistream packet but the last).
+///
+/// # Errors
+///
+/// Those of [`parse`].
 pub fn to_self_delimited(packet: &[u8]) -> Result<Vec<u8>> {
     let p = parse(packet)?;
     let toc = p.toc;
@@ -441,6 +468,10 @@ pub fn to_self_delimited(packet: &[u8]) -> Result<Vec<u8>> {
 
 /// The number of samples per channel at 48 kHz in a packet, without
 /// decoding it.
+///
+/// # Errors
+///
+/// Those of [`parse`].
 pub fn packet_samples(data: &[u8]) -> Result<usize> {
     Ok(parse(data)?.samples())
 }
@@ -459,6 +490,11 @@ fn push_length(out: &mut Vec<u8>, n: usize) {
 /// code 0 for one frame, code 1 or 2 for two, code 3 otherwise — or code 3
 /// whenever `pad_to` asks for a total size the plain codes cannot reach.
 /// Every frame must be at most 1275 bytes and the packet at most 120 ms.
+///
+/// # Errors
+///
+/// [`Error::InvalidPacket`](crate::Error::InvalidPacket) when `frames` is empty
+/// or breaks one of those limits.
 pub fn build(toc: Toc, frames: &[&[u8]], pad_to: Option<usize>) -> Result<Vec<u8>> {
     if frames.is_empty() {
         return Err(invalid("a packet needs at least one frame"));
@@ -573,7 +609,7 @@ mod tests {
         assert!(parse(&[]).is_err(), "R1");
         assert!(parse(&[1]).is_ok());
         assert!(parse(&[1 | 1, 0, 0, 0]).is_err(), "R3: odd payload");
-        assert!(parse(&[1 | 1, 0, 0]).unwrap().frames.len() == 2);
+        assert_eq!(parse(&[1 | 1, 0, 0]).unwrap().frames.len(), 2);
         assert!(parse(&[2]).is_err(), "R4: no length");
         assert!(parse(&[2, 253]).is_err(), "R4: two-byte length cut");
         assert!(parse(&[2, 5, 0]).is_err(), "R4: length past end");
