@@ -204,11 +204,11 @@ impl MultistreamDecoder {
     ///
     /// # Errors
     ///
-    /// [`Error::Config`] when `streams` is 0 or less than `coupled`, `mapping`
-    /// is empty or names a channel that is not decoded, or [`Decoder::new`]
-    /// refuses the sample rate.
+    /// [`Error::Config`] when `streams` is 0 or less than `coupled`, the two add
+    /// up to more than 255, `mapping` is empty or names a channel that is not
+    /// decoded, or [`Decoder::new`] refuses the sample rate.
     pub fn new(sample_rate: u32, streams: u8, coupled: u8, mapping: &[u8]) -> Result<Self> {
-        if streams == 0 || coupled > streams {
+        if streams == 0 || coupled > streams || usize::from(streams) + usize::from(coupled) > 255 {
             return Err(Error::Config(format!(
                 "{streams} streams, {coupled} coupled"
             )));
@@ -505,6 +505,21 @@ mod tests {
             OpusHead::parse(&bad).is_err(),
             "index past the decoded channels"
         );
+    }
+
+    /// RFC 7845 5.1.1: streams and coupled streams add up to 255 at most.
+    #[test]
+    fn a_decoder_has_255_channels_at_most() {
+        for (streams, coupled) in [(128, 128), (255, 1), (255, 255)] {
+            assert!(
+                matches!(
+                    MultistreamDecoder::new(48_000, streams, coupled, &[0]),
+                    Err(Error::Config(_))
+                ),
+                "{streams} streams, {coupled} coupled"
+            );
+        }
+        assert!(MultistreamDecoder::new(48_000, 128, 127, &[254]).is_ok());
     }
 }
 
